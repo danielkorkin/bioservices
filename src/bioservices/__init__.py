@@ -77,6 +77,7 @@ from . import (
     reactome,
     rhea,
     string,
+    superfamily,
     unichem,
     uniprot,
     wikipathway,
@@ -118,6 +119,7 @@ from .quickgo import *
 from .reactome import *
 from .rhea import *
 from .string import *
+from .superfamily import *
 from .unichem import *
 from .uniprot import *
 from .wikipathway import *
