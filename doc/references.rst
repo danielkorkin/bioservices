@@ -5,6 +5,14 @@
 Services
 #############
 
+AlphaFold DB
+============
+
+.. automodule:: bioservices.afdb
+    :members:
+    :undoc-members:
+    :synopsis:
+
 ArrayExpress
 ===================
 

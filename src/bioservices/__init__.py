@@ -82,6 +82,7 @@ from . import (
     uniprot,
     wikipathway,
 )
+from .afdb import AFDB
 from .arrayexpress import *
 from .bigg import BiGG
 from .biocontainers import Biocontainers
