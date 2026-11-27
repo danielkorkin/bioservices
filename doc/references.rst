@@ -275,6 +275,14 @@ Rhea
     :undoc-members:
     :synopsis:
 
+SUPERFAMILY
+==============
+
+.. automodule:: bioservices.superfamily
+    :members:
+    :undoc-members:
+    :synopsis:
+
 Reactome
 =====================
 
