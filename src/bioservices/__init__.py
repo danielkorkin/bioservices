@@ -46,6 +46,7 @@ from . import (
     biodbnet,
     biomart,
     biomodels,
+    cath,
     chebi,
     chembl,
     cog,
@@ -87,6 +88,7 @@ from .biocontainers import Biocontainers
 from .biodbnet import *
 from .biomart import *
 from .biomodels import *
+from .cath import CATH
 from .chebi import *
 from .chembl import *
 from .cog import *
