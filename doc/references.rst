@@ -55,6 +55,14 @@ BioModels
     :undoc-members:
     :synopsis:
 
+CATH
+====
+
+.. automodule:: bioservices.cath
+    :members:
+    :undoc-members:
+    :synopsis:
+
 ChEBI
 =======
 
