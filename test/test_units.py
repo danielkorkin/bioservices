@@ -1,9 +1,11 @@
 """Pure unit tests (no network calls) for ChEBI, ChEMBL, Rhea, Settings, Services, and STRING."""
+
 import errno
 import os
 import sys
 import tempfile
 import time
+from pathlib import Path
 from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
@@ -12,8 +14,13 @@ from requests.models import Response
 from bioservices.chebi import _RELATION_TYPE_MAP, ChEBI, ChebiEntity
 from bioservices.chembl import ChEMBL
 from bioservices.rhea import Rhea
-from bioservices.services import REST, RESTbase, Service
-from bioservices.settings import BioServicesConfig, ConfigReadOnly, defaultParams
+from bioservices.services import REST, BioServicesError, RESTbase, Service
+from bioservices.settings import (
+    BioServicesAppDirs,
+    BioServicesConfig,
+    ConfigReadOnly,
+    defaultParams,
+)
 from bioservices.string import STRING
 
 # ---------------------------------------------------------------------------
@@ -628,17 +635,21 @@ class TestConfigReadOnlyBranches:
     def test_type_mismatch_casts_value(self):
         cfg = BioServicesConfig()
         # "5" is str, but general.max_retries expects int → cast int("5") = 5
-        with patch.object(cfg.config_parser, "read"), patch.object(
-            cfg.config_parser, "sections", return_value=["general"]
-        ), patch.object(cfg.config_parser, "section2dict", return_value={"max_retries": "5"}):
+        with (
+            patch.object(cfg.config_parser, "read"),
+            patch.object(cfg.config_parser, "sections", return_value=["general"]),
+            patch.object(cfg.config_parser, "section2dict", return_value={"max_retries": "5"}),
+        ):
             cfg.read_user_config_file_and_update_params()
         assert cfg.params["general.max_retries"][0] == 5
 
     def test_invalid_key_is_skipped(self):
         cfg = BioServicesConfig()
-        with patch.object(cfg.config_parser, "read"), patch.object(
-            cfg.config_parser, "sections", return_value=["general"]
-        ), patch.object(cfg.config_parser, "section2dict", return_value={"no_such_option": "value"}):
+        with (
+            patch.object(cfg.config_parser, "read"),
+            patch.object(cfg.config_parser, "sections", return_value=["general"]),
+            patch.object(cfg.config_parser, "section2dict", return_value={"no_such_option": "value"}),
+        ):
             cfg.read_user_config_file_and_update_params()  # must not raise
 
     def test_get_home_import_error_falls_back_to_env(self, monkeypatch):
@@ -667,8 +678,9 @@ class TestConfigReadOnlyBranches:
 
     def test_get_and_create_failure_returns_none(self):
         cfg = BioServicesConfig()
-        with patch("os.path.exists", return_value=False), patch.object(
-            cfg, "_mkdirs", side_effect=Exception("permission denied")
+        with (
+            patch("os.path.exists", return_value=False),
+            patch.object(cfg, "_mkdirs", side_effect=Exception("permission denied")),
         ):
             result = cfg._get_and_create("/nonexistent/path")
         assert result is None
@@ -827,17 +839,21 @@ class TestRESTSession:
 
     def test_delete_cache_user_confirms(self):
         r = _make_rest()
-        with patch("os.path.exists", return_value=True), patch("builtins.input", return_value="y"), patch(
-            "os.remove"
-        ) as mock_remove:
+        with (
+            patch("os.path.exists", return_value=True),
+            patch("builtins.input", return_value="y"),
+            patch("os.remove") as mock_remove,
+        ):
             r.delete_cache()
         mock_remove.assert_called_once()
 
     def test_delete_cache_user_declines(self):
         r = _make_rest()
-        with patch("os.path.exists", return_value=True), patch("builtins.input", return_value="n"), patch(
-            "os.remove"
-        ) as mock_remove:
+        with (
+            patch("os.path.exists", return_value=True),
+            patch("builtins.input", return_value="n"),
+            patch("os.remove") as mock_remove,
+        ):
             r.delete_cache()
         mock_remove.assert_not_called()
 
@@ -1260,3 +1276,123 @@ class TestSTRING:
         assert params["required_score"] == 500
         assert "background_string_identifiers" in params
         assert "caller_identity" in params
+
+
+# ---------------------------------------------------------------------------
+# BioServicesAppDirs
+# ---------------------------------------------------------------------------
+
+
+class TestBioServicesAppDirs:
+    def test_default_returns_platformdirs_path(self):
+        import platformdirs
+
+        bd = BioServicesAppDirs("testapp")
+        assert bd.user_config_dir == platformdirs.user_config_dir("testapp")
+        assert bd.user_cache_dir == platformdirs.user_cache_dir("testapp")
+
+    def test_set_dirs(self):
+        bd = BioServicesAppDirs("testapp")
+        bd.user_config_dir = "/custom/config"
+        bd.user_cache_dir = "/custom/cache"
+        assert bd.user_config_dir == "/custom/config"
+        assert bd.user_cache_dir == "/custom/cache"
+
+    def test_reset_to_none_restores_default(self):
+        import platformdirs
+
+        bd = BioServicesAppDirs("testapp")
+        bd.user_config_dir = "/custom/config"
+        bd.user_config_dir = None
+        assert bd.user_config_dir == platformdirs.user_config_dir("testapp")
+
+    def test_accepts_pathlib(self):
+        bd = BioServicesAppDirs("testapp")
+        bd.user_config_dir = Path("/custom/config")
+        assert bd.user_config_dir == str(Path("/custom/config"))
+
+
+# ---------------------------------------------------------------------------
+# Custom config dir in BioServicesConfig / ConfigReadOnly
+# ---------------------------------------------------------------------------
+
+
+class TestCustomConfigDir:
+    def test_constructor_dirs(self, tmp_path):
+        cfg = BioServicesConfig(user_config_dir=str(tmp_path / "cfg"), user_cache_dir=str(tmp_path / "cache"))
+        assert cfg.user_config_dir == str(tmp_path / "cfg")
+        assert cfg.user_cache_dir == str(tmp_path / "cache")
+
+    def test_config_file_created_in_custom_dir(self, tmp_path):
+        cfg = BioServicesConfig(user_config_dir=str(tmp_path))
+        assert cfg.user_config_file_path.startswith(str(tmp_path))
+        assert os.path.isfile(cfg.user_config_file_path)
+
+    def test_reinit_reads_new_config_dir(self, tmp_path):
+        cfg = BioServicesConfig(user_config_dir=str(tmp_path / "a"))
+        assert cfg.TIMEOUT == 30
+        other = tmp_path / "b"
+        other.mkdir()
+        (other / "bioservices.cfg").write_text("[general]\ntimeout = 77\n")
+        cfg.appdirs.user_config_dir = str(other)
+        cfg.init()
+        assert cfg.TIMEOUT == 77
+
+    def test_environment_variables(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("BIOSERVICES_CONFIG_DIR", str(tmp_path / "cfg"))
+        monkeypatch.setenv("BIOSERVICES_CACHE_DIR", str(tmp_path / "cache"))
+        cfg = BioServicesConfig()
+        assert cfg.user_config_dir == str(tmp_path / "cfg")
+        assert cfg.user_cache_dir == str(tmp_path / "cache")
+
+    def test_argument_beats_environment(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("BIOSERVICES_CONFIG_DIR", str(tmp_path / "env"))
+        cfg = BioServicesConfig(user_config_dir=str(tmp_path / "arg"))
+        assert cfg.user_config_dir == str(tmp_path / "arg")
+
+    def test_service_uses_environment(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("BIOSERVICES_CONFIG_DIR", str(tmp_path))
+        svc = Service("dummy", url="http://example.org")
+        assert svc.settings.user_config_dir == str(tmp_path)
+
+
+# ---------------------------------------------------------------------------
+# KEGG: list/organism rejected with HTTP 400 (issue #349)
+# ---------------------------------------------------------------------------
+
+GENOME_LIST = "T01001\thsa; Homo sapiens (human)\nT01005\tptr; Pan troglodytes (chimpanzee)\n"
+ORGANISM_LIST = (
+    "T01001\thsa\tHomo sapiens (human)\tEukaryotes;Animals\nT01005\tptr\tPan troglodytes (chimpanzee)\tEukaryotes\n"
+)
+
+
+def _kegg_with_http(responses):
+    from bioservices.kegg import KEGG
+
+    k = KEGG()
+    k.services.http_get = MagicMock(side_effect=lambda url, frmt=None, **kw: responses[url])
+    return k
+
+
+def _http_400(url):
+    from bioservices.services import HTTPResponseError
+
+    return HTTPResponseError(400, "Bad Request", url)
+
+
+class TestKEGGOrganismFallback:
+    def test_organism_list_used_when_available(self):
+        k = _kegg_with_http({"list/organism": ORGANISM_LIST})
+        assert k.organismIds == ["hsa", "ptr"]
+        assert k.organismTnumbers == ["T01001", "T01005"]
+
+    def test_fallback_to_genome_on_http_400(self):
+        k = _kegg_with_http({"list/organism": _http_400("list/organism"), "list/genome": GENOME_LIST})
+        assert k.organismIds == ["hsa", "ptr"]
+        assert k.organismTnumbers == ["T01001", "T01005"]
+        assert k.lookfor_organism("human") == ["T01001 hsa Homo sapiens (human)"]
+
+    def test_clear_error_when_everything_fails(self):
+        k = _kegg_with_http({"list/organism": _http_400("list/organism"), "list/genome": _http_400("list/genome")})
+        with pytest.raises(BioServicesError):
+            k.organismIds
