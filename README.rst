@@ -13,8 +13,8 @@ BIOSERVICES: access to biological web services programmatically
 .. image:: https://github.com/cokelaer/bioservices/actions/workflows/ci.yml/badge.svg
    :target: https://github.com/cokelaer/bioservices/actions/workflows/ci.yml
 
-.. image:: http://readthedocs.org/projects/bioservices/badge/?version=main
-    :target: http://bioservices.readthedocs.org/en/main/?badge=main
+.. image:: https://app.readthedocs.org/projects/bioservices/badge/?version=latest
+    :target: https://bioservices.readthedocs.io/en/latest/?badge=latest
     :alt: Documentation Status
 
 .. image:: https://static.pepy.tech/personalized-badge/bioservices?period=month&units=international_system&left_color=black&right_color=orange&left_text=Downloads
@@ -28,7 +28,7 @@ BIOSERVICES: access to biological web services programmatically
 
 
 
-:Python_version_available: BioServices is tested for Python 3.9, 3.10, 3.11, 3.12
+:Python_version_available: BioServices is tested for Python 3.10, 3.11, 3.12
 :Contributions: Please join https://github.com/cokelaer/bioservices
 :Issues: Please use https://github.com/cokelaer/bioservices/issues
 :How to cite: Cokelaer et al. *BioServices: a common Python package to access biological Web Services programmatically*
@@ -127,7 +127,7 @@ Examples::
     $ bioservices taxonomy --id 9606
     $ bioservices download-accession --accession FN433596.1
 
-Full CLI reference: `CLI documentation <http://bioservices.readthedocs.io/en/main/cli.html>`_
+Full CLI reference: `CLI documentation <https://bioservices.readthedocs.io/en/latest/cli.html>`_
 
 Notebooks
 =========
@@ -279,6 +279,18 @@ Changelog
 ========= ====================================================================
 Version   Description
 ========= ====================================================================
+1.16.1    * **New** custom configuration location: ``BioServicesConfig`` accepts
+            ``user_config_dir`` and ``user_cache_dir``, also settable with the
+            ``BIOSERVICES_CONFIG_DIR`` and ``BIOSERVICES_CACHE_DIR`` environment
+            variables (closes #180)
+          * Drop Python 3.9 support (end of life; no longer available on GitHub runners)
+          * Use ``platformdirs`` instead of ``appdirs``
+          * ``KEGG``: fall back to ``list/genome`` when KEGG rejects ``list/organism``
+            with HTTP 400 (fixes ``organismIds``, #349), and raise a clear
+            ``BioServicesError`` instead of ``AttributeError`` on HTTP errors
+          * Remove the upper version pins on ``numpy`` and ``easydev``
+          * Tests calling live web services are skipped unless ``--network``
+            is passed to pytest
 1.16.0    * **New** ``ncbiblastapi`` module: wraps NCBI's own BLAST URL API,
             submitting jobs directly to NCBI (``blastn``, ``blastp``,
             ``blastx``, ``tblastn``, ``tblastx``) with support for NCBI
